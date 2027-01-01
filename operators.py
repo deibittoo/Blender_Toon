@@ -5,7 +5,7 @@ from .nodes import build_toon_material
 class TOON_OT_apply(bpy.types.Operator):
     bl_idname = "toon.apply"
     bl_label = "Apply Toon Shader"
-    bl_description = "Create a toon material and assign it to the active object"
+    bl_description = "Create or update a toon material and assign it to the active object"
 
     def execute(self, context):
         obj = context.active_object
@@ -14,10 +14,20 @@ class TOON_OT_apply(bpy.types.Operator):
             return {'CANCELLED'}
 
         s = context.scene
+        ramp_colors = [
+            s.toon_ramp_1,
+            s.toon_ramp_2,
+            s.toon_ramp_3,
+            s.toon_ramp_4,
+            s.toon_ramp_5,
+        ]
+
         mat = build_toon_material(
+            mode=s.toon_mode,
             base_color=s.toon_base_color,
-            use_custom_shadow=s.toon_custom_shadow,
-            shadow_color=s.toon_shadow_color,
+            shadow_strength=s.toon_shadow_strength,
+            ramp_count=s.toon_ramp_count,
+            ramp_colors=ramp_colors,
             outline=s.toon_outline,
             outline_color=s.toon_outline_color,
             outline_thickness=s.toon_outline_thickness,

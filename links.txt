@@ -1,2 +1,3 @@
 https://www.youtube.com/watch?v=7Pi5AUwyIJU&t=5s // toon shader reacting to the light color (environment)
 https://www.youtube.com/watch?v=3RhGY9U4z8A // outline
+https://blog.yarsalabs.com/basic-toon-shader-in-blender/ // basic toon shader

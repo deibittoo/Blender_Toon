@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Toon Shader",
     "author": "Nguyen Nam Phuong",
-    "version": (1, 0, 2),
+    "version": (1, 0, 4),
     "blender": (5, 1, 0),
     "location": "View3D > Sidebar(N) > Toon",
     "description": "Apply a toon shader with optional outline to active object",
@@ -16,7 +16,6 @@ modules = (properties, operators, ui)
 def register():
     for mod in modules:
         mod.register()
-
 
 def unregister():
     for mod in reversed(modules):
