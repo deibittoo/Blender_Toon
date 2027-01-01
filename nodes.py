@@ -15,7 +15,7 @@ def derive_shadow(base):
     s = min(1.0, max(s * 1.3, 0.35))
 
     # Darken the value
-    v = v * 0.4 
+    v = v * 0.5 
 
     return colorsys.hsv_to_rgb(h, s, v)
 
@@ -49,8 +49,10 @@ def build_toon_material(base_color, use_custom_shadow, shadow_color, outline, ou
     # Float curve on the Value channel that creates the toon bands
     points = [
         (0.00, 0.00),
-        (0.25, 0.25),
-        (0.25, 0.50),
+        (0.25, 0.03),
+        (0.25, 0.40),
+        (0.50, 0.40),
+        (0.50, 0.85),
         (1.00, 1.00),
     ]
     c = curve.mapping.curves[0]
@@ -81,7 +83,7 @@ def build_toon_material(base_color, use_custom_shadow, shadow_color, outline, ou
     final = comb.outputs["Color"]
 
     # Multiply the banded light by the base color (after the mask)
-    tint = add("ShaderNodeMix", (250, 0))
+    tint = add("ShaderNodeMix", (350, 0))
     tint.data_type = "RGBA"
     tint.blend_type = "MULTIPLY"
     tint.clamp_factor = True
@@ -97,18 +99,18 @@ def build_toon_material(base_color, use_custom_shadow, shadow_color, outline, ou
         chosen_shadow = derive_shadow(tuple(base_color))
 
     # Dark bands use the shadow color, lit bands keep the tinted light
-    greater = add("ShaderNodeMath", (170, -250))
-    greater.operation = "GREATER_THAN"
-    greater.inputs[1].default_value = 0.5
+    # greater = add("ShaderNodeMath", (170, -250))
+    # greater.operation = "GREATER_THAN"
+    # greater.inputs[1].default_value = 0.5
 
-    shadow_mix = add("ShaderNodeMix", (350, -50))
+    shadow_mix = add("ShaderNodeMix", (550, -100))
     shadow_mix.data_type = "RGBA"
     shadow_mix.blend_type = "MIX"
     shadow_mix.clamp_factor = True
     shadow_mix.inputs[6].default_value = (*chosen_shadow, 1.0)
 
-    links.new(curve.outputs["Value"], greater.inputs[0])
-    links.new(greater.outputs["Value"], shadow_mix.inputs[0])
+    links.new(curve.outputs["Value"], shadow_mix.inputs[0])
+    # links.new(greater.outputs["Value"], shadow_mix.inputs[0])
     links.new(final, shadow_mix.inputs[7])
     final = shadow_mix.outputs[2]
 
