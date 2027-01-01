@@ -1,5 +1,6 @@
+import os
 import bpy
-from .nodes import build_toon_material
+from .nodes import build_toon_material, get_or_create_toon_material
 
 
 class TOON_OT_apply(bpy.types.Operator):
@@ -22,11 +23,25 @@ class TOON_OT_apply(bpy.types.Operator):
             s.toon_ramp_5,
         ]
 
-        mat = build_toon_material(
+        # Load the image from the chosen file path, if one was given
+        texture = None
+        if s.toon_texture_path:
+            path = bpy.path.abspath(s.toon_texture_path)
+            if os.path.isfile(path):
+                texture = bpy.data.images.load(path, check_existing=True)
+            else:
+                self.report({'WARNING'}, f"Texture file not found: {path}")
+
+        mat = get_or_create_toon_material(obj)
+        if len(obj.material_slots) == 0:
+            obj.data.materials.append(mat)
+        else:
+            obj.material_slots[obj.active_material_index].material = mat
+
+        build_toon_material(
             obj,
             mode=s.toon_mode,
-            base_color=s.toon_base_color,
-            shadow_strength=s.toon_shadow_strength,
+            texture=texture,
             ramp_count=s.toon_ramp_count,
             ramp_colors=ramp_colors,
             outline=s.toon_outline,
@@ -34,11 +49,6 @@ class TOON_OT_apply(bpy.types.Operator):
             outline_color=s.toon_outline_color,
             outline_thickness=s.toon_outline_thickness,
         )
-
-        if not obj.data.materials:
-            obj.data.materials.append(mat)
-        else:
-            obj.material_slots[obj.active_material_index].material = mat
 
         self.report({'INFO'}, "Toon shader applied")
         return {'FINISHED'}

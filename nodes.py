@@ -1,44 +1,31 @@
 import bpy
-import colorsys
 
+def find_toon_slot(obj):
+    """Return the slot index of the object's toon material, or None."""
+    for i, m in enumerate(obj.data.materials):
+        if m and m.get("is_toon_material"):
+            return i
+    return None
 
-def derive_shadow(base, strength):
-    """Make a shadow color from the base: shift hue toward blue-purple, more saturated, darker."""
-    h, s, v = colorsys.rgb_to_hsv(*base)
-
-    # Move the hue partway toward blue-purple along the shortest path
-    target = 0.67
-    diff = (target - h + 0.5) % 1.0 - 0.5
-    h = (h + diff * 0.3) % 1.0
-
-    # Boost saturation a little
-    s = min(1.0, max(s * 1.05, 0.30))
-
-    # Darken the value
-    v = v * strength
-
-    return colorsys.hsv_to_rgb(h, s, v)
+def find_outline_slot(obj):
+    """Return the slot index of the object's outline material, or None."""
+    for i, m in enumerate(obj.data.materials):
+        if m and m.get("is_toon_outline"):
+            return i
+    return None
 
 def get_or_create_toon_material(obj):
-    """Reuse the object's existing toon material if it has one,
-    otherwise create a new Toon_Material (auto-numbered by Blender)."""
-    # check active material slot
-    if obj.active_material and obj.active_material.get("is_toon_material"):
-        return obj.active_material
+    """Reuse the object's toon material if it has one, else create a new one."""
+    idx = find_toon_slot(obj)
+    if idx is not None:
+        return obj.data.materials[idx]
 
-    # check all material slots
-    for slot in obj.material_slots:
-        if slot.material and slot.material.get("is_toon_material"):
-            return slot.material
-
-    # create a fresh material
     mat = bpy.data.materials.new(name="Toon_Material")
     mat.use_nodes = True
     mat["is_toon_material"] = True
     return mat
-
 def get_or_create_outline_material(outline_color):
-    """Create/update the unlit outline material used by the Solidify hull method."""
+    """Reuse the global Toon_Outline material if present, else create it."""
     mat = bpy.data.materials.get("Toon_Outline")
     if mat is None:
         mat = bpy.data.materials.new(name="Toon_Outline")
@@ -66,7 +53,7 @@ def get_or_create_outline_material(outline_color):
     return mat
 
 def add_outline(links, nodes, add, final, outline_color, outline_thickness):
-    """Add outline"""
+    """Fresnel-based outline inside the material."""
     fresnel = add("ShaderNodeFresnel", (-100, 250))
     fresnel.inputs["IOR"].default_value = 0.96
 
@@ -88,21 +75,34 @@ def add_outline(links, nodes, add, final, outline_color, outline_thickness):
     links.new(final, mix.inputs[6])
     return mix.outputs[2]
 
-def apply_hull_outline(obj, outline_color, outline_thickness):
-    """Set up the Solidify inverted-hull outline on the object."""
+def setup_hull_outline(obj, toon_slot, outline_color, outline_thickness):
+    """Ensure the outline material sits at (toon_slot + 1) and configure the
+    Solidify modifier with the relative offset of 1. Deterministic layout:
+    we always place the outline right after the toon material."""
     outline_mat = get_or_create_outline_material(outline_color)
 
-    # check the existence of outline material and get the index slot
-    slot_index = None
-    for i, m in enumerate(obj.data.materials):
-        if m and m.get("is_toon_outline"):
-            slot_index = i
-            break
-    if slot_index is None:
-        obj.data.materials.append(outline_mat)
-        slot_index = len(obj.data.materials) - 1
+    outline_slot = find_outline_slot(obj)
+    target_slot = toon_slot + 1
 
-    # find or create the Solidify modifier
+    if outline_slot is None:
+        # No outline material on the object yet: insert at target_slot.
+        if target_slot < len(obj.data.materials):
+            obj.data.materials[target_slot] = outline_mat
+        else:
+            obj.data.materials.append(outline_mat)
+        outline_slot = target_slot
+    elif outline_slot != target_slot:
+        # Outline exists but is in the wrong slot. Move it next to toon by
+        # swapping materials in the target slot.
+        other = obj.data.materials[target_slot] if target_slot < len(obj.data.materials) else None
+        if target_slot < len(obj.data.materials):
+            obj.data.materials[target_slot] = outline_mat
+            obj.data.materials[outline_slot] = other
+        else:
+            obj.data.materials.append(outline_mat)
+            obj.data.materials[outline_slot] = None
+        outline_slot = target_slot
+
     mod = obj.modifiers.get("Toon_Outline")
     if mod is None:
         mod = obj.modifiers.new(name="Toon_Outline", type='SOLIDIFY')
@@ -112,10 +112,13 @@ def apply_hull_outline(obj, outline_color, outline_thickness):
     mod.use_flip_normals = True
     mod.use_rim = True
     mod.use_rim_only = False
-    mod.material_offset = slot_index
+    mod.material_offset = 1
 
     if hasattr(obj, "visible_shadow"):
         obj.visible_shadow = True
+
+    obj.data.update()
+
 
 def remove_hull_outline(obj):
     """Remove the Solidify outline modifier if present."""
@@ -126,8 +129,7 @@ def remove_hull_outline(obj):
 def build_toon_material(
     obj,
     mode,
-    base_color,
-    shadow_strength,
+    texture,
     ramp_count,
     ramp_colors,
     outline,
@@ -138,6 +140,20 @@ def build_toon_material(
     """Create or update the toon material and return it"""
 
     mat = get_or_create_toon_material(obj)
+
+    # enforcing the toon-mat at slot 0 cause i can :>
+    toon_slot = find_toon_slot(obj)
+    if toon_slot is None:
+        if len(obj.data.materials) == 0:
+            obj.data.materials.append(mat)
+            toon_slot = 0
+        else:
+            obj.data.materials[0] = mat
+            toon_slot = 0
+    obj.active_material_index = toon_slot
+    
+    remove_hull_outline(obj)
+    
     mat.use_nodes = True
     tree = mat.node_tree
     nodes, links = tree.nodes, tree.links
@@ -197,35 +213,6 @@ def build_toon_material(
         links.new(sat_out, comb.inputs.get("Saturation", comb.inputs[1]))
 
         final = comb.outputs["Color"]
-
-        tint = add("ShaderNodeMix", (350, 0))
-        tint.data_type = "RGBA"
-        tint.blend_type = "MULTIPLY"
-        tint.clamp_factor = True
-        tint.inputs[0].default_value = 1.0
-        tint.inputs[7].default_value = (*base_color, 1.0)
-        links.new(final, tint.inputs[6])
-        final = tint.outputs[2]
-
-        chosen_shadow = derive_shadow(tuple(base_color), shadow_strength)
-
-        world_tint = add("ShaderNodeMix", (300, -250))
-        world_tint.data_type = "RGBA"
-        world_tint.blend_type = "MIX"
-        world_tint.clamp_factor = True
-        world_tint.inputs[0].default_value = 0.2 # world influence
-        world_tint.inputs[6].default_value = (*chosen_shadow, 1.0)
-        links.new(comb.outputs["Color"], world_tint.inputs[7])
-
-        shadow_mix = add("ShaderNodeMix", (550, -100))
-        shadow_mix.data_type = "RGBA"
-        shadow_mix.blend_type = "MIX"
-        shadow_mix.clamp_factor = True
-
-        links.new(curve.outputs["Value"], shadow_mix.inputs[0])
-        links.new(world_tint.outputs[2], shadow_mix.inputs[6]) 
-        links.new(final, shadow_mix.inputs[7])
-        final = shadow_mix.outputs[2]
     else: # classic
         # custom color for each band using color ramp
         n = max(2, min(5, ramp_count))
@@ -235,7 +222,8 @@ def build_toon_material(
         ramp.color_ramp.interpolation = "CONSTANT"
         elems = ramp.color_ramp.elements
 
-        positions = [i / (n-1) for i in range(n)]
+        LIT_POS = 0.4
+        positions = [0.0] + [LIT_POS * i / (n - 1) for i in range(1, n)]
 
         elems[0].position = positions[0]
         elems[0].color = (*used_colors[0], 1.0)
@@ -249,15 +237,28 @@ def build_toon_material(
         links.new(shader_rgb.outputs["Color"], ramp.inputs["Fac"])
         final = ramp.outputs["Color"]
 
+    # Optional image texture
+    if texture is not None:
+        tex = add("ShaderNodeTexImage", (150, -300))
+        tex.image = texture
+
+        tex_mul = add("ShaderNodeMix", (400, -100))
+        tex_mul.data_type = "RGBA"
+        tex_mul.blend_type = "MULTIPLY"
+        tex_mul.clamp_factor = True
+        tex_mul.inputs[0].default_value = 1.0
+
+        links.new(final, tex_mul.inputs[6])
+        links.new(tex.outputs["Color"], tex_mul.inputs[7])
+        final = tex_mul.outputs[2]
+    
     # Optional outline
     if outline:
         if outline_mode == "FRESNEL":
             final = add_outline(links, nodes, add, final, outline_color, outline_thickness)
             remove_hull_outline(obj)
         else:
-            apply_hull_outline(obj, outline_color, outline_thickness)
-    else:
-        remove_hull_outline(obj)
-
+            setup_hull_outline(obj, toon_slot, outline_color, outline_thickness)
+    
     links.new(final, out.inputs["Surface"])
     return mat

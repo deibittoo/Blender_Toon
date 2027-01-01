@@ -15,10 +15,7 @@ class TOON_PT_panel(bpy.types.Panel):
 
         layout.separator()
 
-        if s.toon_mode == "REACTIVE":
-            layout.prop(s, "toon_base_color")
-            layout.prop(s, "toon_shadow_strength")
-        else:
+        if s.toon_mode == "CLASSIC":
             layout.prop(s, "toon_ramp_count")
 
             col = layout.column(align=True)
@@ -43,6 +40,8 @@ class TOON_PT_panel(bpy.types.Panel):
                 col.prop(s, "toon_ramp_3")
                 col.prop(s, "toon_ramp_4")
                 col.prop(s, "toon_ramp_5")
+
+        layout.prop(s, "toon_texture_path")
         layout.separator()
 
         # Outline section

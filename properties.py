@@ -1,10 +1,9 @@
 import bpy
-from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, EnumProperty, IntProperty
+from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, EnumProperty, IntProperty, StringProperty
 
 PROP_NAMES = (
     "toon_mode",
-    "toon_base_color",
-    "toon_shadow_strength",
+    "toon_texture_path",
     "toon_ramp_count",
     "toon_ramp_1",
     "toon_ramp_2",
@@ -22,23 +21,15 @@ def register():
         name="Mode",
         description="Toon shading mode",
         items=[
-            ('REACTIVE', "Reactive (Light Color)", "React to light color, auto-derived shadow"),
+            ('REACTIVE', "Reactive (Light Color)", "Black and white bands react to light color"),
             ('CLASSIC', "Classic (ColorRamp)", "Fixed color bands using custom ramp colors"),
         ],
-        default='REACTIVE',
+        default='CLASSIC',
     )
-    bpy.types.Scene.toon_base_color = FloatVectorProperty(
-        name="Base Color",
-        subtype='COLOR',
-        size=3,
-        min=0.0, max=1.0,
-        default=(0.8, 0.2, 0.2),
-    )
-    bpy.types.Scene.toon_shadow_strength = FloatProperty(
-        name="Shadow Strength",
-        description="How dark the derived shadow is (lower = darker)",
-        min=0.1, max=0.9,
-        default=0.5,
+    bpy.types.Scene.toon_texture_path = StringProperty(
+        name="Texture",
+        description="Optional image file to multiply over the toon colors",
+        subtype="FILE_PATH"
     )
     bpy.types.Scene.toon_ramp_count = IntProperty(
         name="Color Stops",
@@ -80,9 +71,9 @@ def register():
         description="How the outline is generated",
         items=[
             ('FRESNEL', "Fresnel (Node)", "Fresnel-based outline inside the material"),
-            ('HULL', "Backface Culling (Solidify)", "Inverted hull using Solidify + unlit outline material"),
+            ('HULL', "Inverted Hull (Solidify)", "Inverted hull using Solidify + unlit outline material"),
         ],
-        default='FRESNEL',
+        default='HULL',
     )
     bpy.types.Scene.toon_outline_color = FloatVectorProperty(
         name="Outline Color",
