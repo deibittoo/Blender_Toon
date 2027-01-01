@@ -16,7 +16,6 @@ PROP_NAMES = (
     "toon_outline_thickness",
 )
 
-
 def register():
     bpy.types.Scene.toon_mode = EnumProperty(
         name="Mode",
