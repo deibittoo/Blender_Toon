@@ -7,25 +7,62 @@ def derive_shadow(base, strength):
     h, s, v = colorsys.rgb_to_hsv(*base)
 
     # Move the hue partway toward blue-purple along the shortest path
-    target = 0.66
+    target = 0.67
     diff = (target - h + 0.5) % 1.0 - 0.5
     h = (h + diff * 0.3) % 1.0
 
     # Boost saturation a little
-    s = min(1.0, max(s * 1.3, 0.35))
+    s = min(1.0, max(s * 1.05, 0.30))
 
     # Darken the value
     v = v * strength
 
     return colorsys.hsv_to_rgb(h, s, v)
 
-def get_or_create_toon_material():
-    """Reuse an existing Toon_Material if present, otherwise create a new one."""
-    mat = bpy.data.materials.get("Toon_Material")
-    if mat is None:
-        mat = bpy.data.materials.new(name="Toon_Material")
+def get_or_create_toon_material(obj):
+    """Reuse the object's existing toon material if it has one,
+    otherwise create a new Toon_Material (auto-numbered by Blender)."""
+    # check active material slot
+    if obj.active_material and obj.active_material.get("is_toon_material"):
+        return obj.active_material
+
+    # check all material slots
+    for slot in obj.material_slots:
+        if slot.material and slot.material.get("is_toon_material"):
+            return slot.material
+
+    # create a fresh material
+    mat = bpy.data.materials.new(name="Toon_Material")
     mat.use_nodes = True
     mat["is_toon_material"] = True
+    return mat
+
+def get_or_create_outline_material(outline_color):
+    """Create/update the unlit outline material used by the Solidify hull method."""
+    mat = bpy.data.materials.get("Toon_Outline")
+    if mat is None:
+        mat = bpy.data.materials.new(name="Toon_Outline")
+        mat.use_nodes = True
+        mat["is_toon_outline"] = True
+
+    tree = mat.node_tree
+    nodes, links = tree.nodes, tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (300, 0)
+
+    emit = nodes.new("ShaderNodeEmission")
+    emit.location = (0, 0)
+    emit.inputs["Color"].default_value = (*outline_color, 1.0)
+    emit.inputs["Strength"].default_value = 1.0
+
+    links.new(emit.outputs["Emission"], out.inputs["Surface"])
+
+    mat.use_backface_culling = True
+    if hasattr(mat, "shadow_method"):
+        mat.shadow_method = 'NONE'
+
     return mat
 
 def add_outline(links, nodes, add, final, outline_color, outline_thickness):
@@ -50,20 +87,57 @@ def add_outline(links, nodes, add, final, outline_color, outline_thickness):
     links.new(ramp.outputs["Color"], mix.inputs[0])
     links.new(final, mix.inputs[6])
     return mix.outputs[2]
-    
+
+def apply_hull_outline(obj, outline_color, outline_thickness):
+    """Set up the Solidify inverted-hull outline on the object."""
+    outline_mat = get_or_create_outline_material(outline_color)
+
+    # check the existence of outline material and get the index slot
+    slot_index = None
+    for i, m in enumerate(obj.data.materials):
+        if m and m.get("is_toon_outline"):
+            slot_index = i
+            break
+    if slot_index is None:
+        obj.data.materials.append(outline_mat)
+        slot_index = len(obj.data.materials) - 1
+
+    # find or create the Solidify modifier
+    mod = obj.modifiers.get("Toon_Outline")
+    if mod is None:
+        mod = obj.modifiers.new(name="Toon_Outline", type='SOLIDIFY')
+
+    mod.thickness = max(0.001, outline_thickness * 0.1)
+    mod.offset = 1.0
+    mod.use_flip_normals = True
+    mod.use_rim = True
+    mod.use_rim_only = False
+    mod.material_offset = slot_index
+
+    if hasattr(obj, "visible_shadow"):
+        obj.visible_shadow = True
+
+def remove_hull_outline(obj):
+    """Remove the Solidify outline modifier if present."""
+    mod = obj.modifiers.get("Toon_Outline")
+    if mod is not None:
+        obj.modifiers.remove(mod)
+
 def build_toon_material(
+    obj,
     mode,
     base_color,
     shadow_strength,
     ramp_count,
     ramp_colors,
     outline,
+    outline_mode,
     outline_color,
     outline_thickness,
 ):
     """Create or update the toon material and return it"""
 
-    mat = get_or_create_toon_material()
+    mat = get_or_create_toon_material(obj)
     mat.use_nodes = True
     tree = mat.node_tree
     nodes, links = tree.nodes, tree.links
@@ -135,13 +209,21 @@ def build_toon_material(
 
         chosen_shadow = derive_shadow(tuple(base_color), shadow_strength)
 
+        world_tint = add("ShaderNodeMix", (300, -250))
+        world_tint.data_type = "RGBA"
+        world_tint.blend_type = "MIX"
+        world_tint.clamp_factor = True
+        world_tint.inputs[0].default_value = 0.2 # world influence
+        world_tint.inputs[6].default_value = (*chosen_shadow, 1.0)
+        links.new(comb.outputs["Color"], world_tint.inputs[7])
+
         shadow_mix = add("ShaderNodeMix", (550, -100))
         shadow_mix.data_type = "RGBA"
         shadow_mix.blend_type = "MIX"
         shadow_mix.clamp_factor = True
-        shadow_mix.inputs[6].default_value = (*chosen_shadow, 1.0)
 
         links.new(curve.outputs["Value"], shadow_mix.inputs[0])
+        links.new(world_tint.outputs[2], shadow_mix.inputs[6]) 
         links.new(final, shadow_mix.inputs[7])
         final = shadow_mix.outputs[2]
     else: # classic
@@ -169,7 +251,13 @@ def build_toon_material(
 
     # Optional outline
     if outline:
-        final = add_outline(links, nodes, add, final, outline_color, outline_thickness)
+        if outline_mode == "FRESNEL":
+            final = add_outline(links, nodes, add, final, outline_color, outline_thickness)
+            remove_hull_outline(obj)
+        else:
+            apply_hull_outline(obj, outline_color, outline_thickness)
+    else:
+        remove_hull_outline(obj)
 
     links.new(final, out.inputs["Surface"])
     return mat

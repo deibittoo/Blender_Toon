@@ -12,6 +12,7 @@ PROP_NAMES = (
     "toon_ramp_4",
     "toon_ramp_5",
     "toon_outline",
+    "toon_outline_mode",
     "toon_outline_color",
     "toon_outline_thickness",
 )
@@ -73,6 +74,15 @@ def register():
     bpy.types.Scene.toon_outline = BoolProperty(
         name="Outline",
         default=True,
+    )
+    bpy.types.Scene.toon_outline_mode = EnumProperty(
+        name="Outline Mode",
+        description="How the outline is generated",
+        items=[
+            ('FRESNEL', "Fresnel (Node)", "Fresnel-based outline inside the material"),
+            ('HULL', "Backface Culling (Solidify)", "Inverted hull using Solidify + unlit outline material"),
+        ],
+        default='FRESNEL',
     )
     bpy.types.Scene.toon_outline_color = FloatVectorProperty(
         name="Outline Color",

@@ -23,12 +23,14 @@ class TOON_OT_apply(bpy.types.Operator):
         ]
 
         mat = build_toon_material(
+            obj,
             mode=s.toon_mode,
             base_color=s.toon_base_color,
             shadow_strength=s.toon_shadow_strength,
             ramp_count=s.toon_ramp_count,
             ramp_colors=ramp_colors,
             outline=s.toon_outline,
+            outline_mode=s.toon_outline_mode,
             outline_color=s.toon_outline_color,
             outline_thickness=s.toon_outline_thickness,
         )

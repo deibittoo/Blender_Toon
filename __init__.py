@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Toon Shader",
     "author": "Nguyen Nam Phuong",
-    "version": (1, 0, 4),
+    "version": (1, 0, 5),
     "blender": (5, 1, 0),
     "location": "View3D > Sidebar(N) > Toon",
     "description": "Apply a toon shader with optional outline to active object",

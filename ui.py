@@ -49,6 +49,7 @@ class TOON_PT_panel(bpy.types.Panel):
         col = layout.column(align=True)
         col.prop(s, "toon_outline")
         if s.toon_outline:
+            col.prop(s, "toon_outline_mode")
             col.prop(s, "toon_outline_color")
             col.prop(s, "toon_outline_thickness")
 
